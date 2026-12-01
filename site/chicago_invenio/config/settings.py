@@ -110,12 +110,9 @@ APP_DEFAULT_SECURE_HEADERS = {
         ],
         "style-src": [
             "'self'",
-            "https://www.lib.uchicago.edu",
             "https://fonts.googleapis.com",  # Roboto, imported by the CORE embed stylesheet
-            "https://uchicago-brand-fonts.s3.us-east-2.amazonaws.com",
             "'unsafe-inline'",
             "https://core.ac.uk",  # CORE recommender embed stylesheet
-            "'self'",
         ],
         "img-src": [
             "'self'",
@@ -571,3 +568,4 @@ APP_RDM_PAGES = {
 }
 
 APP_RDM_RECORD_LANDING_PAGE_TEMPLATE = "invenio_app_rdm/records/detail_local.html"
+CHICAGO_CORE_RECOMMENDER_ID = "8800c7"

@@ -1,0 +1,48 @@
+{% extends "invenio_app_rdm/records/detail.html" %}
+
+{#- Only send metadata to CORE for public, published, live records -#}
+{%- set show_core_recommender =
+      config.get("CHICAGO_CORE_RECOMMENDER_ID")
+      and not is_preview
+      and not is_draft
+      and record_ui["is_published"]
+      and record_ui["access"]["record"] == "public"
+      and not record_ui.get("deletion_status", {}).get("is_deleted", false) -%}
+
+{% block record_footer %}
+  {{ super() }}
+
+  {% if show_core_recommender %}
+    <section class="core-recommendations rel-mt-3"
+       aria-labelledby="core-recommendations-heading">
+      <h2 id="core-recommendations-heading">
+        {{ _("Recommended") }}
+      </h2>
+
+      <div id="coreRecommenderOutput"></div>
+    </section>
+  {% endif %}
+{% endblock record_footer %}
+
+{% block javascript %}
+  {{ super() }}
+  {% if show_core_recommender %}
+    <script>
+      // This is a site-specific API key
+      localStorage.setItem(
+        "idRecommender",
+        {{ config.get("CHICAGO_CORE_RECOMMENDER_ID") | tojson }}
+      );
+      // What user input might be required here?
+      localStorage.setItem("userInput", JSON.stringify({}));
+    </script>
+
+    <script
+      id="recommender-embed"
+      async
+      src="{{ url_for('static', filename='js/core-recommender.js') }}"
+    ></script>
+  {% endif %}
+  <!-- Styles are included in the embed.js already and we're overriding them anyway-->
+  <!-- So we're ignoring core_recommender_cache/embed-default-style.css-->
+{% endblock javascript %}

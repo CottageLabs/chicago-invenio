@@ -38,8 +38,15 @@ def load_campus_user_on_identity_loaded(sender, identity):
 
 
 class CampusUser(Generator):
-    """Allows users who logged in via CNET SSO."""
+    """Allows users who logged in via CNET SSO, except while an embargo is active.
 
-    def needs(self, **kwargs):
+    InvenioRDM enforces embargoes only through the restricted access level, which
+    is set to public when the embargo is lifted. Without this check, campus users
+    would read embargoed files on records with public metadata.
+    """
+
+    def needs(self, record=None, **kwargs):
         """Enabling needs."""
+        if record is not None and record.access.embargo.active:
+            return []
         return [campus_user]

@@ -1,7 +1,53 @@
 // Keeping a cached version of the CORE-recommender JS code since we're extensively overriding the styling.
-// This obviously also allows us to tweak things more, but for now we're styling on top only
+// This obviously also allows us to tweak things more, but for now we're styling on top and tweaking translations only
+
 (() => {
     "use strict";
+
+    // CHICAGO CUSTOMISATION:
+    // Pulled out CORE's translation JSON here for customisations
+    // TODO: Request support for CORE custom translations
+
+    const f = {
+        "suggested_works": "CORE",
+        "is_loading_works": "Laden der empfohlenen Werke...",
+        "work_provided_by": "Quelle",
+        "work_publisher": "Verlag",
+        "work_year": "Jahr",
+        "work_by": "von",
+        "feedback_not_relevent": "Ich finde diese Empfehlung nicht relevant",
+        "feedback_inappropriate": "Ich finde diese Empfehlung unangebracht",
+        "no_more_recommendations": "Für dieses Dokument liegen keine Empfehlungen mehr vor. Bitte laden Sie die Seite neu, um mehr zu sehen.",
+        "feedback_request_failed": "Leider können wir Ihr Feedback zur Zeit nicht bearbeiten. Bitte versuchen Sie es später noch einmal.",
+        "recommender_unavailable": "Der Empfehlungsdienst ist zur Zeit leider nicht verfügbar.",
+        "unknown_error": "Etwas ist schief gelaufen. Bitte versuchen Sie es später noch einmal.",
+        "processing_request_unspecified_error": "Leider kann die Anfrage derzeit nicht bearbeitet werden. Wenn das Problem weiterhin besteht, wenden Sie sich bitte an den Systemadministrator.",
+        "not_enough_date_to_generate_recommendations": "CORE hat keine ausreichenden Daten, um Empfehlungen zu diesem Dokument abgeben zu können.",
+        "unable_to_process_request_unspecified_error": "Leider kann die Anfrage derzeit nicht bearbeitet werden."
+    };
+
+    const y = {
+        "suggested_works": "CORE",
+        "is_loading_works": "Loading suggested articles...",
+        "work_provided_by": "Provided by",
+        "work_publisher": "Publisher",
+        "work_year": "Year",
+        "work_by": "by",
+        "feedback_not_relevent": "I find this recommendation not relevant",
+        "feedback_inappropriate": "I find this recommendation inappropriate",
+        "no_more_recommendations": "No more recommendations available for this document. Please reload the page to see more.",
+        "feedback_request_failed": "Sorry, we are not able to process your feedback right now. Please try again later.",
+        "recommender_unavailable": "Sorry the recommender service is unavailable at the moment.",
+        "unknown_error": "Sorry, something went wrong but we can't be more specific",
+        "not_enough_date_to_generate_recommendations": "CORE does not have enough data to provide recommendations about this document.",
+
+        // CHICAGO: Custom error messages.
+        "processing_request_unspecified_error": "We are unable to fetch recommendations from the external CORE recommender service.",
+        "unable_to_process_request_unspecified_error": "The external CORE recommender service is unable to process this request at the moment."
+    };
+
+
+
     var e = {
             772: (e, t, r) => {
                 r.d(t, {
@@ -374,8 +420,6 @@
         g.styleTagTransform = h(), g.setAttributes = d(), g.insert = s().bind(null, "head"), g.domAPI = u(), g.insertStyleElement = _();
         i()(b.Z, g);
         b.Z && b.Z.locals && b.Z.locals;
-        const f = JSON.parse('{"suggested_works":"CORE","is_loading_works":"Laden der empfohlenen Werke...","work_provided_by":"Quelle","work_publisher":"Verlag","work_year":"Jahr","work_by":"von","feedback_not_relevent":"Ich finde diese Empfehlung nicht relevant","feedback_inappropriate":"Ich finde diese Empfehlung unangebracht","no_more_recommendations":"FÃ¼r dieses Dokument liegen keine Empfehlungen mehr vor. Bitte laden Sie die Seite neu, um mehr zu sehen.","feedback_request_failed":"Leider kÃ¶nnen wir Ihr Feedback zur Zeit nicht bearbeiten. Bitte versuchen Sie es spÃ¤ter noch einmal.","recommender_unavailable":"Der Empfehlungsdienst ist zur Zeit leider nicht verfÃ¼gbar.","unknown_error":"Etwas ist schief gelaufen. Bitte versuchen Sie es spÃ¤ter noch einmal.","processing_request_unspecified_error":"Leider kann die Anfrage derzeit nicht bearbeitet werden. Wenn das Problem weiterhin besteht, wenden Sie sich bitte an den Systemadministrator.","not_enough_date_to_generate_recommendations":"CORE hat keine ausreichenden Daten, um Empfehlungen zu diesem Dokument abgeben zu kÃ¶nnen.","unable_to_process_request_unspecified_error":"Leider kann die Anfrage derzeit nicht bearbeitet werden."}'),
-            y = JSON.parse('{"suggested_works":"CORE","is_loading_works":"Loading suggested articles...","work_provided_by":"Provided by","work_publisher":"Publisher","work_year":"Year","work_by":"by","feedback_not_relevent":"I find this recommendation not relevant","feedback_inappropriate":"I find this recommendation inappropriate","no_more_recommendations":"No more recommendations available for this document. Please reload the page to see more.","feedback_request_failed":"Sorry, we are not able to process your feedback right now. Please try again later.","recommender_unavailable":"Sorry the recommender service is unavailable at the moment.","unknown_error":"Sorry, something went wrong but we can\'t be more specific","processing_request_unspecified_error":"Sorry we are unable to process your request at the moment. If the problem persists please contact the system administrator.","not_enough_date_to_generate_recommendations":"CORE does not have enough data to provide recommendations about this document.","unable_to_process_request_unspecified_error":"Sorry, we are unable to process this request at the moment"}');
         (async () => {
             const r = localStorage.getItem("idRecommender"),
                 n = localStorage.getItem("userInput"),

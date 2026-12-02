@@ -19,7 +19,11 @@
         {{ _("Recommended") }}
       </h2>
 
-      <div id="coreRecommenderOutput"></div>
+      <!-- Static CORE recommender logo, added here so we don't need to hardcode it in the JS -->
+      <div
+        id="coreRecommenderOutput"
+        data-logo-url="{{ url_for('static', filename='images/03709-core-logo.png') }}"
+      ></div>
     </section>
   {% endif %}
 {% endblock record_footer %}

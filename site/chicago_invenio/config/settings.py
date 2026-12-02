@@ -49,6 +49,7 @@ from invenio_curations.services.components import CurationComponent
 from invenio_rdm_records.services.components import DefaultRecordsComponents
 from chicago_invenio.config.chicago_curation_request import ChicagoCurationAcceptAction
 from chicago_invenio.config.curations_requests_permission_policy import CurationRDMRequestsPermissionPolicy
+from chicago_invenio.config.community_submission_owner import REQUESTS_SERVICE_COMPONENTS
 from chicago_invenio.config.custom_communities_permission_policy import CustomCommunitiesPermissionPolicy
 from chicago_invenio.config.chicago_record_permission_policy import ChicagoRDMRecordPermissionPolicy
 
@@ -508,6 +509,8 @@ NOTIFICATIONS_BUILDERS = {
 RDM_RECORDS_SERVICE_COMPONENTS = DefaultRecordsComponents + [CurationComponent,]
 
 REQUESTS_PERMISSION_POLICY = CurationRDMRequestsPermissionPolicy
+# REQUESTS_SERVICE_COMPONENTS (imported above) makes the record owner the creator
+# of community submission requests, whoever selected the community.
 RDM_PERMISSION_POLICY = ChicagoRDMRecordPermissionPolicy
 CURATIONS_MODERATION_ROLE = "record-curator"
 

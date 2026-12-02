@@ -11,6 +11,10 @@ from invenio_curations.services.generators import (
     TopicPermission,
 )
 
+from chicago_invenio.config.community_submission_owner import (
+    CommunitySubmissionDraftManagers,
+)
+
 
 class CurationRDMRequestsPermissionPolicy(RDMRequestsPermissionPolicy):
     """Customized permission policy for sane handling of curation requests."""
@@ -20,6 +24,12 @@ class CurationRDMRequestsPermissionPolicy(RDMRequestsPermissionPolicy):
         then_=[TopicPermission(permission_name="can_review")],
         else_=[],
     )
+
+    # The community submission request's creator is always the record owner
+    # (see community_submission_owner.py). Whoever else can manage the draft, and
+    # so can select its community, may still change, delete or submit the request
+    # before it is submitted, as its creator could.
+    community_submission_draft_manager = CommunitySubmissionDraftManagers()
 
     # Only allow community-submission requests to be accepted after the rdm-curation request has been accepted.
     # If no curation request exists at all (e.g. imported records), fall through to standard acceptance.
@@ -53,14 +63,23 @@ class CurationRDMRequestsPermissionPolicy(RDMRequestsPermissionPolicy):
                 SystemProcess(),
             ],
             else_=RDMRequestsPermissionPolicy.can_read,
-        )
+        ),
+        community_submission_draft_manager,
+    ]
+
+    can_update = RDMRequestsPermissionPolicy.can_update + [
+        community_submission_draft_manager
+    ]
+    can_action_delete = RDMRequestsPermissionPolicy.can_action_delete + [
+        community_submission_draft_manager
     ]
 
     can_create_comment = can_read
 
     # Update submit to also allow record reviewers/managers for curation requests
     can_action_submit = RDMRequestsPermissionPolicy.can_action_submit + [
-        curation_request_record_review
+        curation_request_record_review,
+        community_submission_draft_manager,
     ]
     # Add new actions
     can_action_review = RDMRequestsPermissionPolicy.can_action_accept

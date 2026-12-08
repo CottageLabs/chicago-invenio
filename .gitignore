@@ -1,4 +1,3 @@
-Pipfile.lock
 celerybeat-schedule.db
 **/build_config.json
 
@@ -88,3 +87,5 @@ celerybeat-schedule
 
 tmp/
 temp/
+# UChicago brand fonts, downloaded at build time by docker/download-fonts.sh
+assets/fonts/

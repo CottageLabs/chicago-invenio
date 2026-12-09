@@ -69,6 +69,20 @@ def _(x):  # needed to avoid start time failure with lazy strings
 # https://flask.palletsprojects.com/en/2.1.x/config/#SEND_FILE_MAX_AGE_DEFAULT
 SEND_FILE_MAX_AGE_DEFAULT = 300
 
+# Files
+# =====
+# Downloads can be handed to nginx (X-Accel-Redirect) instead of streaming
+# through a uwsgi worker; see chicago_invenio/files.py. The storage class falls
+# back to normal streaming (logging "X-Accel fallback") for any file it can't
+# hand to nginx, and streams everything while the mapping is empty (the default).
+FILES_REST_STORAGE_FACTORY = "chicago_invenio.files.storage_factory"
+
+# Storage directory -> nginx internal URL prefix (absolute paths; trailing
+# slashes optional). Set this only where nginx has a matching `internal`
+# location with the storage mounted, e.g. in the environment:
+# INVENIO_CHICAGO_FILES_XACCEL_LOCATIONS='{"/opt/invenio/var/instance/data/": "/_xaccel/files/"}'
+CHICAGO_FILES_XACCEL_LOCATIONS = {}
+
 # SECURITY WARNING: keep the secret key used in production secret!
 # Do not commit it to a source code repository.
 # TODO: Set

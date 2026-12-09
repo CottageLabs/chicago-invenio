@@ -107,6 +107,10 @@ APP_DEFAULT_SECURE_HEADERS = {
             # Multipart file uploads use a Web Worker running `hash-wasm` to compute content checksums
             # (e.g., MD5) of uploaded parts. This requires both 'blob:' and 'wasm-unsafe-eval' enabled in `script-src`.
         ],
+        "img-src": [
+            "https://www.googletagmanager.com",
+            "https://*.google-analytics.com",
+        ],
         "style-src": [
             "'self'",
             "'unsafe-inline'"
@@ -118,7 +122,9 @@ APP_DEFAULT_SECURE_HEADERS = {
         ],
         "connect-src":[
             "'self'",
-            "https://*.google-analytics.com"
+            "https://www.googletagmanager.com",
+            "https://*.google-analytics.com",
+            "https://*.google.com",
         ]
     },
     'content_security_policy_report_only': False,
@@ -544,7 +550,7 @@ COMMUNITIES_SEARCH = {
 MetadataSchema._declared_fields['description'] = fields.String()
 setattr(MetadataSchema, 'description', fields.String())
 
-GOOGLE_ANALYTICS_ID = "GTM-MLGTQVZ3"
+GOOGLE_TAG_MANAGER_ID = "GTM-MLGTQVZ3"
 
 APP_RDM_PAGES = {
     "distribution-license": "/distribution-license",

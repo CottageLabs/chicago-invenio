@@ -73,7 +73,7 @@
 
     <script>
     (function(){
-        const GA_ID = '{{ config.GOOGLE_ANALYTICS_ID }}';
+        const GTM_ID = '{{ config.GOOGLE_TAG_MANAGER_ID }}';
         const CONSENT_COOKIE = 'uchicago_knowledge_consent';
         const CONSENT_VALUE = 'You have consented to analytics cookies; delete this cookie to revoke consent.';
         const DECLINE_COOKIE = 'uchicago_knowledge_decline';
@@ -111,26 +111,24 @@
             return match ? decodeURIComponent(match.pop()) : null;
         }
 
-        function injectGtag(){
-            if (!GA_ID) return;
-            // avoid double-injection
-            if (window.__ga_injected) return;
-            window.__ga_injected = true;
+        function injectGtm() {
+        if (!GTM_ID || window.__gtm_injected) return;
 
-            const s = document.createElement('script');
-            s.async = true;
-            s.src = 'https://www.googletagmanager.com/gtag/js?id=' + GA_ID;
-            document.head.appendChild(s);
+        window.__gtm_injected = true;
+        window.dataLayer = window.dataLayer || [];
 
-            window.dataLayer = window.dataLayer || [];
-            function gtag(){dataLayer.push(arguments);}
-            window.gtag = gtag;
+        window.dataLayer.push({
+            'gtm.start': new Date().getTime(),
+            event: 'gtm.js',
+        });
 
-            s.onload = function(){
-                gtag('js', new Date());
-                gtag('config', GA_ID);
-            };
-        }
+        const script = document.createElement('script');
+        script.async = true;
+        script.src = 'https://www.googletagmanager.com/gtm.js?id='
+            + encodeURIComponent(GTM_ID);
+
+        document.head.appendChild(script);
+    }
 
         function hideBanner(){
             const el = document.getElementById('cookie-consent-banner');
@@ -148,7 +146,7 @@
             if(accept) accept.addEventListener('click', function(){
                 setCookie(CONSENT_COOKIE, CONSENT_VALUE, COOKIE_DAYS);
                 hideBanner();
-                injectGtag();
+                injectGtm();
             });
             if(decline) decline.addEventListener('click', function(){
                 setCookie(DECLINE_COOKIE, DECLINE_VALUE, COOKIE_DAYS);
@@ -162,7 +160,7 @@
             const decline = getCookie(DECLINE_COOKIE);
             if (consent){
                 // user previously consented
-                try{ injectGtag(); }catch(e){}
+                try{ injectGtm(); }catch(e){}
             } else if (!consent && !decline){
                 // neither consent nor decline -> show banner
                 // Wait for DOM ready to show and bind
@@ -181,7 +179,7 @@
 
         // expose helpers for debugging if needed
         window.__gaConsent = {
-            setConsent: function(){ setCookie(CONSENT_COOKIE,'1',COOKIE_DAYS); injectGtag(); },
+            setConsent: function(){ setCookie(CONSENT_COOKIE,'1',COOKIE_DAYS); injectGtm(); },
             setDecline: function(){ setCookie(DECLINE_COOKIE,'1',COOKIE_DAYS); hideBanner(); }
         };
     })();

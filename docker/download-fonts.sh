@@ -7,7 +7,7 @@
 set -euo pipefail
 
 ASSETS_DIR="${1:-./assets}"
-BASE_URL="https://uchicago-brand-fonts.s3.us-east-2.amazonaws.com/fonts/uchicago-sans-serif"
+BASE_URL="https://www.lib.uchicago.edu/web-resources/uchicago-font"
 DEST="${ASSETS_DIR}/fonts/uchicago-sans-serif"
 
 mkdir -p "${DEST}"

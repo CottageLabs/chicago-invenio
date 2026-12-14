@@ -10,14 +10,25 @@ case and separators (T-00038, T00038 and T_00038 all match). Only records that h
 least one matching Box file are imported. Records with a MARC 506 restriction note
 (withdrawn or embargoed by ProQuest) are skipped.
 
+With --metadata-only the matching Box files are not downloaded or attached: the
+records are created with files disabled, and the results file maps each new record
+to the Box file(s) that belong to it, so the files can be added later.
+
+Each record gets a copyright statement, e.g. "© 1998 Jane A. Smith", made from
+its publication year and its authors (MARC 100/700).
+
 The user used will become the record owner for all imported records.
 
 The Box developer token is read from the BOX_DEVELOPER_TOKEN environment variable.
 
+A metadata-only import can run without Box access (and without the Box SDK installed),
+e.g. on production: list the Box folder beforehand with export_box_index.py and pass
+the resulting CSV with --box-index.
+
 To run the script, go to the repository root directory and use the following command:
 
         $ export BOX_DEVELOPER_TOKEN=<token>
-        $ pipenv run python site/chicago_invenio/scripts/import_ss.py <email> <datafile> [--community <uuid>] [--max-records <n>]
+        $ pipenv run python site/chicago_invenio/scripts/import_ss.py <email> <datafile> [--community <uuid>] [--max-records <n>] [--id_list <file>] [--metadata-only [--box-index <csv>]]
 
 (Run it with python, not "invenio shell": IPython swallows the --options. The script creates its own app context.)
 
@@ -27,7 +38,10 @@ Where:
     datafile: Path to the ProQuest MARCXML data file, e.g. "tmp/import/UChicago DAAP MARCXMLData.xml"
 
 By default records are assigned to communities by the community assignment algorithm.
-Pass --community <uuid> to put every imported record in that community instead.
+Pass --community <uuid> to put every imported record in that community instead; repeat it
+to add the records to several communities.
+
+Results (publication number, record id, Box file names) are written to import_ss_results.csv.
 """
 import csv
 import json
@@ -37,10 +51,10 @@ import sys
 import tempfile
 import time
 from collections import defaultdict
-from typing import Any, Dict, List, Optional
+from types import SimpleNamespace
+from typing import Any, Dict, List, Optional, Tuple
 
 import click
-from box_sdk_gen import BoxClient, BoxDeveloperTokenAuth
 from flask import current_app
 from invenio_access.permissions import system_identity
 from invenio_app.factory import create_app
@@ -103,7 +117,13 @@ ERRORS_FILE = 'import_ss_errors.json'
 
 # ==================== BOX ====================
 
-def get_all_items(client: BoxClient, folder_id: str):
+def get_box_client(token: str):
+    # Imported here so that a --box-index run doesn't need the Box SDK installed
+    from box_sdk_gen import BoxClient, BoxDeveloperTokenAuth
+    return BoxClient(auth=BoxDeveloperTokenAuth(token=token))
+
+
+def get_all_items(client, folder_id: str):
     marker = None
     while True:
         page = client.folders.get_folder_items(
@@ -115,8 +135,8 @@ def get_all_items(client: BoxClient, folder_id: str):
             break
 
 
-def build_box_file_index(client: BoxClient) -> Dict[str, List]:
-    """Map ProQuest publication numbers to the Box files whose names contain them."""
+def list_box_folder(client) -> List:
+    """All items in the Box folder FOLDER_NAME."""
     folder = next(
         (item for item in get_all_items(client, '0')
          if item.type == 'folder' and item.name == FOLDER_NAME),
@@ -124,10 +144,20 @@ def build_box_file_index(client: BoxClient) -> Dict[str, List]:
     )
     if folder is None:
         raise ValueError(f"Box folder '{FOLDER_NAME}' not found")
+    return list(get_all_items(client, folder.id))
 
+
+def read_box_index(path: str) -> List:
+    """Read the Box folder listing written by export_box_index.py (columns: id, name)."""
+    with open(path, newline='', encoding='utf-8') as f:
+        return [SimpleNamespace(type='file', id=row['id'], name=row['name']) for row in csv.DictReader(f)]
+
+
+def build_box_file_index(items) -> Dict[str, List]:
+    """Map ProQuest publication numbers to the Box files whose names contain them."""
     index = defaultdict(list)
     file_count = 0
-    for item in get_all_items(client, folder.id):
+    for item in items:
         if item.type != 'file':
             continue
         file_count += 1
@@ -141,7 +171,7 @@ def build_box_file_index(client: BoxClient) -> Dict[str, List]:
     return index
 
 
-def download_box_file(client: BoxClient, item, dest_dir: str) -> str:
+def download_box_file(client, item, dest_dir: str) -> str:
     path = os.path.join(dest_dir, item.name)
     with open(path, 'wb') as f:
         client.downloads.download_file_to_output_stream(item.id, f)
@@ -183,7 +213,23 @@ def clean(text: str) -> str:
     return re.sub(r'\s*[/,:;.]+$', '', text.strip())
 
 
-def parse_proquest_record(record_elem, pub_number: str) -> Dict[str, Any]:
+def natural_name(creator: Dict[str, Any]) -> str:
+    """'Smith, Jane A.' -> 'Jane A. Smith'."""
+    person = creator['person_or_org']
+    parts = [person.get('given_name'), person.get('family_name')]
+    return ' '.join(part for part in parts if part) or person['name']
+
+
+def copyright_statement(year: Optional[str], creators: List[Dict[str, Any]]) -> Optional[str]:
+    """Build '© <year> <author(s)>', e.g. '© 1998 Jane A. Smith'."""
+    if not year or not creators:
+        return None
+    names = [natural_name(creator) for creator in creators]
+    authors = names[0] if len(names) == 1 else ', '.join(names[:-1]) + ' and ' + names[-1]
+    return f"© {year} {authors}"
+
+
+def parse_proquest_record(record_elem, pub_number: str, metadata_only: bool = False) -> Dict[str, Any]:
     """Convert a ProQuest MARCXML record to InvenioRDM format."""
     metadata = {'publisher': "University of Chicago"}
     custom_fields = {}
@@ -305,9 +351,15 @@ def parse_proquest_record(record_elem, pub_number: str) -> Dict[str, Any]:
     }]
     custom_fields['chicago:distribution_license'] = "I agree"
 
+    statement = copyright_statement(metadata.get('publication_date'), creators)
+    if statement:
+        metadata['copyright'] = statement
+    else:
+        logger.warning(f"No copyright statement for AAI{pub_number}: missing year or author")
+
     record = {
         'metadata': metadata,
-        'files': {'enabled': True},
+        'files': {'enabled': not metadata_only},
         'access': {
             'record': 'public',
             'files': 'public'
@@ -368,10 +420,35 @@ def assign_communities(published, invenio_data, identity, community_map, communi
         add_to_community(published, identity, community_map[community_name], community_name)
 
 
-def import_record(record_elem, pub_number: str, box_files: List, box_client: BoxClient,
-                  identity, community_map, community_algorithm, community_override=None) -> str:
-    invenio_data = parse_proquest_record(record_elem, pub_number)
+def import_record(record_elem, pub_number: str, box_files: List, box_client,
+                  identity, community_map, community_algorithm, community_overrides=None,
+                  metadata_only: bool = False) -> str:
+    invenio_data = parse_proquest_record(record_elem, pub_number, metadata_only)
 
+    if metadata_only:
+        draft = current_rdm_records_service.create(data=invenio_data, identity=identity)
+        try:
+            published = current_rdm_records_service.publish(id_=draft.id, identity=system_identity)
+        except Exception:
+            try:
+                current_rdm_records_service.delete_draft(system_identity, draft.id)
+                logger.info(f"Deleted draft {draft.id} for AAI{pub_number} after failed import")
+            except Exception as delete_error:
+                logger.warning(f"Could not delete draft {draft.id} for AAI{pub_number}: {delete_error}")
+            raise
+    else:
+        published = import_record_with_files(invenio_data, pub_number, box_files, box_client, identity)
+
+    if community_overrides:
+        for community in community_overrides:
+            add_to_community(published, identity, community['id'], community['slug'])
+    elif community_algorithm:
+        assign_communities(published, invenio_data, identity, community_map, community_algorithm)
+
+    return published.id
+
+
+def import_record_with_files(invenio_data, pub_number: str, box_files: List, box_client, identity):
     with tempfile.TemporaryDirectory() as tmp_dir:
         file_paths = [download_box_file(box_client, item, tmp_dir) for item in box_files]
 
@@ -396,12 +473,7 @@ def import_record(record_elem, pub_number: str, box_files: List, box_client: Box
                 logger.warning(f"Could not delete draft {draft.id} for AAI{pub_number}: {delete_error}")
             raise
 
-    if community_override:
-        add_to_community(published, identity, community_override['id'], community_override['slug'])
-    elif community_algorithm:
-        assign_communities(published, invenio_data, identity, community_map, community_algorithm)
-
-    return published.id
+    return published
 
 
 @click.command("import_ss")
@@ -410,14 +482,26 @@ def import_record(record_elem, pub_number: str, box_files: List, box_client: Box
 @click.option("--id_list", default=None, help="File of ProQuest publication numbers to import (one per line)")
 @click.option("--max-records", "--max_records", "max_records", default=10, type=int,
               help="Maximum number of records to import")
-@click.option("--community", "community_id", default=None,
-              help="UUID of a community to add every imported record to, instead of using the community assignment algorithm")
-def import_ss(email: str, data: str, id_list: Optional[str], max_records: int, community_id: Optional[str]):
+@click.option("--community", "community_ids", multiple=True,
+              help="UUID of a community to add every imported record to, instead of using the community assignment "
+                   "algorithm. Repeat to add the records to several communities")
+@click.option("--metadata-only", "--metadata_only", "metadata_only", is_flag=True, default=False,
+              help="Create the records without files; the results file maps each record to its Box files")
+@click.option("--box-index", "--box_index", "box_index", default=None,
+              help="With --metadata-only: CSV listing of the Box folder from export_box_index.py, used instead of Box")
+def import_ss(email: str, data: str, id_list: Optional[str], max_records: int, community_ids: Tuple[str, ...],
+              metadata_only: bool, box_index: Optional[str]):
     """Import a subset of the ProQuest dissertations on Box into Chicago Invenio."""
-    token = os.environ.get('BOX_DEVELOPER_TOKEN')
-    if not token:
-        click.secho("Set the BOX_DEVELOPER_TOKEN environment variable.", fg="red")
+    if box_index and not metadata_only:
+        click.secho("--box-index only works with --metadata-only: importing files needs Box.", fg="red")
         sys.exit(1)
+
+    token = None
+    if not box_index:
+        token = os.environ.get('BOX_DEVELOPER_TOKEN')
+        if not token:
+            click.secho("Set the BOX_DEVELOPER_TOKEN environment variable, or use --box-index.", fg="red")
+            sys.exit(1)
 
     limit_to_pub_numbers = None
     if id_list is not None:
@@ -438,18 +522,19 @@ def import_ss(email: str, data: str, id_list: Optional[str], max_records: int, c
 
         identity = get_identity_with_roles(owner)
 
-        community_override = None
+        community_overrides = []
         community_map = {}
         community_algorithm = None
-        if community_id:
-            # Fail before importing anything if the community doesn't exist
-            try:
-                community = current_communities.service.read(system_identity, community_id)
-            except Exception as e:
-                click.secho(f"Community {community_id} not found: {e}", fg="red")
-                sys.exit(1)
-            community_override = {'id': community.id, 'slug': community.data['slug']}
-            logger.info(f"Adding all records to community '{community.data['slug']}' ({community.id})")
+        if community_ids:
+            for community_id in community_ids:
+                # Fail before importing anything if a community doesn't exist
+                try:
+                    community = current_communities.service.read(system_identity, community_id)
+                except Exception as e:
+                    click.secho(f"Community {community_id} not found: {e}", fg="red")
+                    sys.exit(1)
+                community_overrides.append({'id': community.id, 'slug': community.data['slug']})
+                logger.info(f"Adding all records to community '{community.data['slug']}' ({community.id})")
         else:
             community_map = get_create_community_collection_structure(identity)
             try:
@@ -457,12 +542,18 @@ def import_ss(email: str, data: str, id_list: Optional[str], max_records: int, c
             except Exception as e:
                 logger.error(f"Failed to initialize community assignment algorithm: {e}")
 
-        box_client = BoxClient(auth=BoxDeveloperTokenAuth(token=token))
-        box_index = build_box_file_index(box_client)
+        if box_index:
+            logger.info(f"Using Box folder listing {box_index}")
+            box_client = None
+            box_file_index = build_box_file_index(read_box_index(box_index))
+        else:
+            box_client = get_box_client(token)
+            box_file_index = build_box_file_index(list_box_folder(box_client))
 
         logger.info(f"Starting ProQuest import for user: {email}")
         logger.info(f"Data file: {data}")
         logger.info(f"Max records: {max_records}")
+        logger.info(f"Metadata only: {metadata_only}")
 
         start_time = time.time()
         total_matched = 0
@@ -485,7 +576,7 @@ def import_ss(email: str, data: str, id_list: Optional[str], max_records: int, c
                 key = normalize_pub_number(pub_number)
                 if limit_to_pub_numbers is not None and key not in limit_to_pub_numbers:
                     continue
-                box_files = box_index.get(key)
+                box_files = box_file_index.get(key)
                 if not box_files:
                     continue
                 restriction_notes = field_values(record_elem, '506')
@@ -500,7 +591,7 @@ def import_ss(email: str, data: str, id_list: Optional[str], max_records: int, c
                 try:
                     record_id = import_record(record_elem, pub_number, box_files, box_client,
                                               identity, community_map, community_algorithm,
-                                              community_override)
+                                              community_overrides, metadata_only)
                     total_created += 1
                     results.writerow([pub_number, record_id, '|'.join(file_names)])
                     logger.info(f"Imported AAI{pub_number} as {record_id} with files {file_names}")

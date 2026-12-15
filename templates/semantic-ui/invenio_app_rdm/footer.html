@@ -73,7 +73,7 @@
 
     <script>
     (function(){
-        const GTM_ID = '{{ config.GOOGLE_TAG_MANAGER_ID }}';
+        const GTM_ID = {{ (config.GOOGLE_TAG_MANAGER_ID or '') | tojson }};
         const CONSENT_COOKIE = 'uchicago_knowledge_consent';
         const CONSENT_VALUE = 'You have consented to analytics cookies; delete this cookie to revoke consent.';
         const DECLINE_COOKIE = 'uchicago_knowledge_decline';
@@ -112,23 +112,23 @@
         }
 
         function injectGtm() {
-        if (!GTM_ID || window.__gtm_injected) return;
+          if (!Boolean(GTM_ID) || window.__gtm_injected) return;
 
-        window.__gtm_injected = true;
-        window.dataLayer = window.dataLayer || [];
+          window.__gtm_injected = true;
+          window.dataLayer = window.dataLayer || [];
 
-        window.dataLayer.push({
-            'gtm.start': new Date().getTime(),
-            event: 'gtm.js',
-        });
+          window.dataLayer.push({
+              'gtm.start': new Date().getTime(),
+              event: 'gtm.js',
+          });
 
-        const script = document.createElement('script');
-        script.async = true;
-        script.src = 'https://www.googletagmanager.com/gtm.js?id='
-            + encodeURIComponent(GTM_ID);
+          const script = document.createElement('script');
+          script.async = true;
+          script.src = 'https://www.googletagmanager.com/gtm.js?id='
+              + encodeURIComponent(GTM_ID);
 
-        document.head.appendChild(script);
-    }
+          document.head.appendChild(script);
+        }
 
         function hideBanner(){
             const el = document.getElementById('cookie-consent-banner');

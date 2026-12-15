@@ -110,6 +110,9 @@ APP_DEFAULT_SECURE_HEADERS = {
         "img-src": [
             "https://www.googletagmanager.com",
             "https://*.google-analytics.com",
+            "'self'",
+            "data:",
+            "blob:",
         ],
         "style-src": [
             "'self'",
@@ -550,7 +553,7 @@ COMMUNITIES_SEARCH = {
 MetadataSchema._declared_fields['description'] = fields.String()
 setattr(MetadataSchema, 'description', fields.String())
 
-GOOGLE_TAG_MANAGER_ID = "GTM-MLGTQVZ3"
+GOOGLE_TAG_MANAGER_ID = os.environ.get("GOOGLE_TAG_MANAGER_ID")
 
 APP_RDM_PAGES = {
     "distribution-license": "/distribution-license",

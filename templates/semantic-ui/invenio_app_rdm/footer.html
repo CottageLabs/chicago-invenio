@@ -35,6 +35,7 @@
   </div>
 
 
+  {% if config.GOOGLE_TAG_MANAGER_ID %}
 
     <!-- Cookie consent banner: shown only when there is no consent or decline cookie -->
     <div id="cookie-consent-banner" style="display:none;" aria-live="polite" role="dialog">
@@ -184,5 +185,6 @@
         };
     })();
     </script>
+  {% endif %}
 
 {%- endblock footer_top %}

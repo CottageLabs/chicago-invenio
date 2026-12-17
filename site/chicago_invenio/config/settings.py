@@ -306,6 +306,8 @@ if CHI_SSO_ENABLED:
         disconnect_handler="invenio_oauthclient.handlers:disconnect_handler",
         signup_handler=dict(
             info="chicago_invenio.auth.oauth:info_handler",
+            # Grants campus access on the first login (see chicago_invenio.auth.campus)
+            setup="chicago_invenio.auth.campus:account_setup_handler",
         ),
         signup_options=dict(auto_confirm=True, send_register_msg=False),
     )

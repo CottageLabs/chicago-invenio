@@ -11,6 +11,9 @@
 This policy prevents non-admin users from editing published records
 or creating new versions. Only administrators and community curators
 can perform these actions.
+
+It also makes restricted files on public records readable by users with
+campus access (those who have logged in via CNET SSO).
 """
 
 from itertools import chain
@@ -30,6 +33,8 @@ from invenio_rdm_records.services.permissions import RDMRecordPermissionPolicy
 from invenio_records_permissions.generators import Disable, IfConfig, SystemProcess
 from invenio_records_resources.services.files.generators import IfTransferType
 from invenio_records_resources.services.files.transfer import LOCAL_TRANSFER_TYPE
+
+from chicago_invenio.auth.campus import CampusUser
 
 
 class IfRestrictedCuration(IfRestricted):
@@ -107,15 +112,24 @@ class ChicagoRDMRecordPermissionPolicy(CurationRDMRecordPermissionPolicy):
     can_read = _skip_curation_when_public(
         CurationRDMRecordPermissionPolicy.can_read, "record"
     )
+    # Restricted files on a public record are campus-only: users with campus
+    # access can read them. Records restricted as a whole stay admin/owner-only.
     can_read_files = _skip_curation_when_public(
         CurationRDMRecordPermissionPolicy.can_read_files, "files"
-    )
+    ) + [
+        IfRestricted(
+            "record",
+            then_=[],
+            else_=[IfRestricted("files", then_=[CampusUser()], else_=[])],
+        ),
+    ]
     can_media_read_files = _skip_curation_when_public(
         CurationRDMRecordPermissionPolicy.can_media_read_files, "record"
     )
 
     # invenio-curations builds these from its own can_read_files / can_read when
     # its class is defined, so rebuild them here to use the lists above.
+    # Without this, campus users could see restricted files but not download them.
     can_get_content_files = RDMRecordPermissionPolicy.can_get_content_files + [
         IfTransferType(LOCAL_TRANSFER_TYPE, can_read_files),
         SystemProcess(),
@@ -128,16 +142,6 @@ class ChicagoRDMRecordPermissionPolicy(CurationRDMRecordPermissionPolicy):
         ]
     )
 
-
-# IfCurationRecordBasedExists searches the requests index (plus several SQL
-# lookups) on every evaluation, and serializing one record evaluates it ~7 times
-# across can_read, can_view, can_read_files, links, etc. That made the 10-record
-# front-page list take ~5 s. Patch the condition to:
-# - skip the lookup when the current identity cannot match any `then_` need
-#   (only curation moderators benefit from a positive result; with an empty
-#   `else_`, as in all invenio-curations policies, skipping can only deny);
-# - remember the answer per record for the rest of a GET request (reads cannot
-#   create curation requests, so it cannot go stale within the request).
 _uncached_curation_condition = IfCurationRecordBasedExists._condition
 
 

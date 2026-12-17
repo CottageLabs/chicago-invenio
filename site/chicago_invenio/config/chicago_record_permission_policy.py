@@ -29,7 +29,12 @@ from invenio_rdm_records.services.generators import (
 from invenio_rdm_records.services.permissions import RDMRecordPermissionPolicy
 from invenio_records_permissions.generators import Disable, IfConfig, SystemProcess
 from invenio_records_resources.services.files.generators import IfTransferType
-from invenio_records_resources.services.files.transfer import LOCAL_TRANSFER_TYPE
+from invenio_records_resources.services.files.transfer import (
+    LOCAL_TRANSFER_TYPE,
+    REMOTE_TRANSFER_TYPE,
+)
+
+from chicago_invenio.config.external_transfer import ExternalFilesDepositor
 
 
 class IfRestrictedCuration(IfRestricted):
@@ -116,8 +121,10 @@ class ChicagoRDMRecordPermissionPolicy(CurationRDMRecordPermissionPolicy):
 
     # invenio-curations builds these from its own can_read_files / can_read when
     # its class is defined, so rebuild them here to use the lists above.
+    # Remote files (issue #78, see below) follow the same read rules as local ones.
     can_get_content_files = RDMRecordPermissionPolicy.can_get_content_files + [
         IfTransferType(LOCAL_TRANSFER_TYPE, can_read_files),
+        IfTransferType(REMOTE_TRANSFER_TYPE, can_read_files),
         SystemProcess(),
     ]
     can_media_get_content_files = (
@@ -127,6 +134,23 @@ class ChicagoRDMRecordPermissionPolicy(CurationRDMRecordPermissionPolicy):
             SystemProcess(),
         ]
     )
+
+    #
+    # External (remote) files, issue #78
+    #
+    # Remote files (transfer type "R") can only be registered by the external
+    # storage system's service account (and admins/system processes). Anyone
+    # who can read a record's files can follow them, which redirects to the
+    # file's URL. Upstream only allows system processes for both. As in the
+    # curations policy, these extend the inherited rules rather than replace them.
+    can_draft_create_files = CurationRDMRecordPermissionPolicy.can_draft_create_files + [
+        IfTransferType(REMOTE_TRANSFER_TYPE, [ExternalFilesDepositor()]),
+    ]
+    # (can_get_content_files, for published records, is defined above.)
+    can_draft_get_content_files = CurationRDMRecordPermissionPolicy.can_draft_get_content_files + [
+        IfTransferType(REMOTE_TRANSFER_TYPE, CurationRDMRecordPermissionPolicy.can_draft_read_files),
+    ]
+
 
 
 # IfCurationRecordBasedExists searches the requests index (plus several SQL

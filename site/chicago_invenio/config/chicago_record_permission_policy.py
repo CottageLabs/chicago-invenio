@@ -16,6 +16,10 @@ It also makes restricted files on public records readable by users with
 campus access (those who have logged in via CNET SSO).
 """
 
+from itertools import chain
+
+from flask import g, has_request_context, request
+from invenio_curations.services.generators import IfCurationRecordBasedExists
 from invenio_curations.services.permissions import CurationRDMRecordPermissionPolicy
 from invenio_rdm_records.services.generators import (
     AccessGrant,
@@ -25,11 +29,43 @@ from invenio_rdm_records.services.generators import (
     RecordCommunitiesAction,
     SecretLinks,
 )
+from invenio_rdm_records.services.permissions import RDMRecordPermissionPolicy
 from invenio_records_permissions.generators import Disable, IfConfig, SystemProcess
 from invenio_records_resources.services.files.generators import IfTransferType
 from invenio_records_resources.services.files.transfer import LOCAL_TRANSFER_TYPE
 
 from chicago_invenio.auth.campus import CampusUser
+
+
+class IfRestrictedCuration(IfRestricted):
+    """Run a curation check only when the record (or its files) is restricted.
+
+    Used for can_read, can_read_files and can_media_read_files, where the base
+    RDM policy is ``IfRestricted(field, then_=can_view, else_=can_all)``: when
+    ``field`` is public, everyone is already allowed, so looking up the curation
+    request cannot change the outcome and is skipped.
+
+    Not safe for can_view or the draft permissions, which do not grant everyone
+    access on public records.
+    """
+
+    def __init__(self, field, generator):
+        """Wrap ``generator`` so it only applies when ``field`` is restricted."""
+        super().__init__(field, then_=[generator], else_=[])
+
+    def query_filter(self, **kwargs):
+        """Add no search filter, like the curation generator it wraps."""
+        return []
+
+
+def _skip_curation_when_public(generators, field):
+    """Wrap the curation generators in ``generators`` with IfRestrictedCuration."""
+    return [
+        IfRestrictedCuration(field, gen)
+        if isinstance(gen, IfCurationRecordBasedExists)
+        else gen
+        for gen in generators
+    ]
 
 
 class ChicagoRDMRecordPermissionPolicy(CurationRDMRecordPermissionPolicy):
@@ -71,18 +107,65 @@ class ChicagoRDMRecordPermissionPolicy(CurationRDMRecordPermissionPolicy):
         ),
     ]
 
+    # Skip the curation lookup for public records and files (see
+    # IfRestrictedCuration). Restricted ones still go through the lookup.
+    can_read = _skip_curation_when_public(
+        CurationRDMRecordPermissionPolicy.can_read, "record"
+    )
     # Restricted files on a public record are campus-only: users with campus
     # access can read them. Records restricted as a whole stay admin/owner-only.
-    can_read_files = CurationRDMRecordPermissionPolicy.can_read_files + [
+    can_read_files = _skip_curation_when_public(
+        CurationRDMRecordPermissionPolicy.can_read_files, "files"
+    ) + [
         IfRestricted(
             "record",
             then_=[],
             else_=[IfRestricted("files", then_=[CampusUser()], else_=[])],
         ),
     ]
+    can_media_read_files = _skip_curation_when_public(
+        CurationRDMRecordPermissionPolicy.can_media_read_files, "record"
+    )
 
-    # The parent's can_get_content_files refers to its own can_read_files list,
-    # so the campus rule has to be added here as well for downloads to work.
-    can_get_content_files = CurationRDMRecordPermissionPolicy.can_get_content_files + [
+    # invenio-curations builds these from its own can_read_files / can_read when
+    # its class is defined, so rebuild them here to use the lists above.
+    # Without this, campus users could see restricted files but not download them.
+    can_get_content_files = RDMRecordPermissionPolicy.can_get_content_files + [
         IfTransferType(LOCAL_TRANSFER_TYPE, can_read_files),
+        SystemProcess(),
     ]
+    can_media_get_content_files = (
+        RDMRecordPermissionPolicy.can_media_get_content_files
+        + [
+            IfTransferType(LOCAL_TRANSFER_TYPE, can_read),
+            SystemProcess(),
+        ]
+    )
+
+_uncached_curation_condition = IfCurationRecordBasedExists._condition
+
+
+def _fast_curation_condition(self, record=None, **kwargs):
+    """Check for a curation request only when it can affect the outcome."""
+    if record is None or not has_request_context():
+        return _uncached_curation_condition(self, record=record, **kwargs)
+
+    identity = getattr(g, "identity", None)
+    if identity is not None and not self.else_:
+        then_needs = set(
+            chain.from_iterable(gen.needs(record=record) for gen in self.then_)
+        )
+        if not then_needs & identity.provides:
+            return False
+
+    if request.method != "GET":
+        return _uncached_curation_condition(self, record=record, **kwargs)
+
+    cache = g.setdefault("_curation_record_exists", {})
+    key = (type(record).__name__, str(record.id))
+    if key not in cache:
+        cache[key] = _uncached_curation_condition(self, record=record, **kwargs)
+    return cache[key]
+
+
+IfCurationRecordBasedExists._condition = _fast_curation_condition
